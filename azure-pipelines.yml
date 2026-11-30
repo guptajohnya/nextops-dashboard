@@ -1,3 +1,4 @@
+
 trigger:
 - main
 
@@ -5,6 +6,11 @@ pool:
   vmImage: ubuntu-latest
 
 stages:
+
+# ==========================
+# Stage 1 - CI Build
+# ==========================
+
 - stage: Build
   displayName: 'Frontend Build'
   jobs:
@@ -32,3 +38,28 @@ stages:
         publishLocation: 'pipeline'
       displayName: 'Publish Build Artifact'
 
+# ==========================
+# Stage 2 - CD Connectivity
+# ==========================
+
+- stage: Deploy
+  displayName: 'Frontend Deployment'
+  dependsOn: Build
+  jobs:
+  - job: DeployFrontend
+    displayName: 'Deploy to Azure VM'
+    steps:
+
+    - task: SSH@0
+      displayName: 'Test SSH Connection'
+      inputs:
+        sshEndpoint: 'nextops-ssh-connection'
+        runOptions: 'inline'
+        inline: |
+          set -e
+          whoami
+          hostname
+          ls -ld /var/www/html
+          test -w /var/www/html
+          echo "SSH Connection Successful"
+        failOnStdErr: true
