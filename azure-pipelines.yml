@@ -2,14 +2,16 @@
 trigger:
 - main
 
+pr: none
+
 pool:
   vmImage: ubuntu-latest
 
 stages:
 
-# ==========================
-# Stage 1 - CI Build
-# ==========================
+# =================================
+# Stage 1 - Continuous Integration
+# =================================
 
 - stage: Build
   displayName: 'Frontend Build'
@@ -38,17 +40,28 @@ stages:
         publishLocation: 'pipeline'
       displayName: 'Publish Build Artifact'
 
-# ==========================
-# Stage 2 - CD Connectivity
-# ==========================
+# =================================
+# Stage 2 - Continuous Deployment
+# =================================
 
 - stage: Deploy
   displayName: 'Frontend Deployment'
   dependsOn: Build
+  condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+
   jobs:
   - job: DeployFrontend
     displayName: 'Deploy to Azure VM'
     steps:
+
+    - checkout: none
+
+    - task: DownloadPipelineArtifact@2
+      displayName: 'Download Build Artifact'
+      inputs:
+        buildType: 'current'
+        artifactName: 'frontend-build'
+        targetPath: '$(Pipeline.Workspace)/frontend-build'
 
     - task: SSH@0
       displayName: 'Test SSH Connection'
@@ -59,7 +72,38 @@ stages:
           set -e
           whoami
           hostname
-          ls -ld /var/www/html
           test -w /var/www/html
           echo "SSH Connection Successful"
+        failOnStdErr: true
+
+    - task: CopyFilesOverSSH@0
+      displayName: 'Copy Build Files to Azure VM'
+      inputs:
+        sshEndpoint: 'nextops-ssh-connection'
+        sourceFolder: '$(Pipeline.Workspace)/frontend-build'
+        contents: '**'
+        targetFolder: '/home/devopsinsiders/nextops-deploy/$(Build.BuildId)'
+        cleanTargetFolder: false
+        overwrite: true
+        failOnEmptySource: true
+
+    - task: SSH@0
+      displayName: 'Deploy Application to Nginx'
+      inputs:
+        sshEndpoint: 'nextops-ssh-connection'
+        runOptions: 'inline'
+        inline: |
+          set -e
+
+          DEPLOY_DIR="/home/devopsinsiders/nextops-deploy/$(Build.BuildId)"
+
+          test -f "$DEPLOY_DIR/index.html"
+
+          cp -r "$DEPLOY_DIR/." /var/www/html/
+
+          echo "Application Deployment Successful"
+
+          curl -fsS http://localhost/ > /dev/null
+
+          echo "Website Health Check Successful"
         failOnStdErr: true
