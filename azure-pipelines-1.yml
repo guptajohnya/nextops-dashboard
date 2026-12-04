@@ -1,0 +1,21 @@
+
+trigger: none
+
+pr: none
+
+pool:
+  name: 'NextOps-Agent-Pool'
+
+steps:
+- checkout: none
+
+- task: SSH@0
+  displayName: 'Test SSH Connection'
+  inputs:
+    sshEndpoint: 'nextops-ssh-connection'
+    runOptions: 'inline'
+    inline: |
+      echo "SSH Connection Successful"
+      hostname
+      whoami
+      pwd
